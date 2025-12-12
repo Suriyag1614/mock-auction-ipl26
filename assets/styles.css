@@ -1,0 +1,467 @@
+/* ---------------------------------------------------------
+   BASE RESET
+--------------------------------------------------------- */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #0f0f0f;
+  color: #fff;
+}
+
+/* ---------------------------------------------------------
+   HEADER
+--------------------------------------------------------- */
+#app-header {
+  background: #121212;
+  border-bottom: 1px solid #222;
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ---------------------------------------------------------
+   LOGIN SCREEN
+--------------------------------------------------------- */
+#login-screen {
+  width: 380px;
+  margin: 80px auto;
+  background: #171717;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid #222;
+}
+
+#login-screen h2 {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.form-row {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+
+.form-row-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+#login-screen input,
+#login-screen select {
+  padding: 10px;
+  border-radius: 8px;
+  background: #0e0e0e;
+  color: #fff;
+  border: 1px solid #333;
+}
+
+button {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:hover { background: #333; }
+
+/* ---------------------------------------------------------
+   MAIN AREA
+--------------------------------------------------------- */
+#app-screen {
+  padding: 16px;
+  max-width: 1200px;
+  margin: auto;
+}
+
+/* ---------------------------------------------------------
+   NAVIGATION
+--------------------------------------------------------- */
+#nav {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+#nav button {
+  background: #222;
+  border: 1px solid #444;
+  padding: 10px 16px;
+  color: #fff;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------
+   TAB WRAPPER
+--------------------------------------------------------- */
+.tab-content {
+  background: #131313;
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid #222;
+}
+
+/* ---------------------------------------------------------
+   PLAYER + TIMER ROW
+--------------------------------------------------------- */
+#player-and-timer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 30px;
+}
+
+/* Player Card */
+#player-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex: 1 1 0;
+}
+
+#player-left img {
+  width: 140px;
+  height: 140px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid #333;
+}
+
+#player-right h2 { margin: 0 0 6px 0; font-size: 1.3rem; }
+#player-right p { margin: 4px 0; color: #ccc; font-size: 0.95rem; }
+
+/* ---------------------------------------------------------
+   ROUND TIMER + SVG RING
+--------------------------------------------------------- */
+#round-timer-wrapper {
+  position: relative;
+  width: 200px;
+  height: 200px;
+}
+
+#timer-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+#timer-ring-bg {
+  fill: none;
+  stroke: #00333d;
+  stroke-width: 12;
+}
+
+#timer-ring-progress {
+  fill: none;
+  stroke: #00eaff;
+  stroke-width: 12;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  stroke-dasharray: 565;
+  stroke-dashoffset: 565;
+  transition: stroke-dashoffset 0.25s linear;
+}
+
+#round-timer {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3.8rem;
+  font-weight: bold;
+  background: #001119;
+  color: #00eaff;
+  text-shadow: 0 0 10px #00eaff;
+  animation: pulseGlow 3s infinite;
+}
+
+#round-timer.warning {
+  color: #ffae00;
+  animation: shakeTimer 0.4s infinite;
+}
+
+#round-timer.critical {
+  color: #ff2e2e;
+  animation: shakeTimer 0.2s infinite, pulseGlow 1s infinite;
+}
+
+#timer-value {
+  transform: translateY(-5px);
+}
+
+/* Pulse glow */
+@keyframes pulseGlow {
+  0% { box-shadow: 0 0 20px rgba(0,234,255,0.3); }
+  50% { box-shadow: 0 0 45px rgba(0,234,255,0.8); }
+  100% { box-shadow: 0 0 20px rgba(0,234,255,0.3); }
+}
+
+/* Shake animation */
+@keyframes shakeTimer {
+  0%   { transform: translateX(0); }
+  25%  { transform: translateX(-3px); }
+  50%  { transform: translateX(3px); }
+  75%  { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+
+/* ---------------------------------------------------------
+   BID OVERLAY
+--------------------------------------------------------- */
+#bid-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.65);
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+#bid-overlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+/* ---------------------------------------------------------
+   CURRENT BID PANEL
+--------------------------------------------------------- */
+#current-bid-panel {
+  background: #111;
+  border-radius: 20px;
+  padding: 20px;
+  margin: 20px 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  box-shadow: 0 0 20px rgba(0,0,0,.3);
+}
+
+#current-team-logo img {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+#current-bid-info h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+#current-bid-amount {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: #ffd700;
+}
+
+/* ---------------------------------------------------------
+   BID GRID
+--------------------------------------------------------- */
+#bid-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.bid-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: #222;
+  padding: 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: 0.2s;
+}
+
+.bid-btn img {
+  height: 20px;
+}
+
+.bid-btn:hover {
+  background: #333;
+  transform: translateY(-2px);
+}
+
+/* Disabled state */
+.bid-btn:disabled {
+  background: #111 !important;
+  color: #777 !important;
+  cursor: not-allowed;
+  opacity: 0.6;
+  border: 1px dashed #2a2a2a;
+}
+
+/* ---------------------------------------------------------
+   ADMIN PANEL
+--------------------------------------------------------- */
+#admin-panel {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.admin-group {
+  background: #1a1a1a;
+  padding: 15px;
+  border-radius: 12px;
+  min-width: 260px;
+  flex: 1;
+  border: 1px solid #333;
+  box-shadow: 0 0 10px rgba(0,0,0,.4);
+}
+
+.admin-group h4 {
+  margin-bottom: 10px;
+  color: #00eaff;
+}
+
+.admin-group button {
+  margin: 4px;
+}
+
+/* ---------------------------------------------------------
+   ADVANCED ADMIN
+--------------------------------------------------------- */
+#admin-advanced {
+  margin-top: 20px;
+  border-top: 1px solid #333;
+  padding-top: 20px;
+}
+
+/* ---------------------------------------------------------
+   TEAM PANELS
+--------------------------------------------------------- */
+.team-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #181818;
+  padding: 10px;
+  border-radius: 8px;
+  border-left: 4px solid #333;
+  margin-bottom: 10px;
+}
+
+.team-card img {
+  width: 40px;
+  height: 26px;
+  object-fit: contain;
+}
+
+/* ---------------------------------------------------------
+   TABLE
+--------------------------------------------------------- */
+.squad-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.squad-table th,
+.squad-table td {
+  border: 1px solid #333;
+  padding: 8px;
+}
+
+/* ---------------------------------------------------------
+   LIVE FEED
+--------------------------------------------------------- */
+#live-feed {
+  max-height: 500px;
+  overflow-y: auto;
+  background: #0c0c0c;
+  border: 1px solid #222;
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.live-entry {
+  padding: 8px;
+  border-bottom: 1px solid #222;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-entry:last-child { border-bottom: none; }
+
+/* ---------------------------------------------------------
+   MODAL
+--------------------------------------------------------- */
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  justify-content: center;
+  align-items: center;
+}
+
+.modal-content {
+  background: #121212;
+  padding: 20px;
+  border-radius: 12px;
+  width: 320px;
+  border: 1px solid #333;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+/* ---------------------------------------------------------
+   TOASTS
+--------------------------------------------------------- */
+#toast-container {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 9999;
+}
+
+.toast {
+  padding: 12px 16px;
+  background: #222;
+  border-left: 4px solid #555;
+  border-radius: 8px;
+}
+
+/* ---------------------------------------------------------
+   RESPONSIVE
+--------------------------------------------------------- */
+@media (max-width: 900px) {
+  #player-and-timer {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+@media (max-width: 700px) {
+  #current-bid-panel { flex-direction: column; }
+  #bid-grid { grid-template-columns: repeat(2, 1fr); }
+  #round-timer-wrapper { width: 160px; height: 160px; }
+  #round-timer { font-size: 2.6rem; }
+}

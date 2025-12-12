@@ -1,0 +1,232 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mock IPL Auction — v4 UI</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+
+<header id="app-header" style="display:none;">
+  <div id="header-left"><h1>Mock IPL Auction</h1></div>
+  <div id="header-right">
+    <button id="compact-toggle" onclick="toggleCompactMode()" title="Toggle Compact Mode">Compact</button>
+    <span id="current-user" style="margin:0 12px;"></span>
+    <button id="logout-btn" onclick="logout()">Logout</button>
+  </div>
+</header>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+  <h2>Login</h2>
+
+  <div class="form-row">
+    <label>Role</label>
+    <select id="role-select" onchange="onRoleChange()">
+      <option value="admin">Auctioneer (Admin)</option>
+      <option value="team">Team Manager</option>
+      <option value="viewer">Viewer</option>
+    </select>
+  </div>
+
+  <div class="form-row" id="team-row">
+    <label>Team (managers)</label>
+    <select id="team-select">
+      <option value="">-- Select Team --</option>
+      <option value="CSK">CSK</option>
+      <option value="MI">MI</option>
+      <option value="RCB">RCB</option>
+      <option value="KKR">KKR</option>
+      <option value="SRH">SRH</option>
+      <option value="RR">RR</option>
+      <option value="DC">DC</option>
+      <option value="PBKS">PBKS</option>
+      <option value="GT">GT</option>
+      <option value="LSG">LSG</option>
+    </select>
+  </div>
+
+  <div class="form-row">
+    <label>Password</label>
+    <input type="password" id="password-input" placeholder="Enter password">
+  </div>
+
+  <div class="form-row">
+    <button onclick="login()">Login</button>
+  </div>
+</div>
+
+<!-- MAIN APP SCREEN -->
+<div id="app-screen" style="display:none;">
+
+  <nav id="nav">
+    <button onclick="showTab('auction')">Auction</button>
+    <button onclick="showTab('teams')">Teams</button>
+    <button onclick="showTab('squads')">Squads</button>
+    <button onclick="showTab('livefeed')">Live Feed</button>
+  </nav>
+
+  <!-- FIXED ROLE BANNER -->
+  <div id="role-banner" style="text-align:center;margin-bottom:10px;font-weight:bold;"></div>
+
+  <!-- AUCTION TAB -->
+  <div id="auction-tab" class="tab-content">
+
+    <!-- PLAYER + TIMER ROW -->
+    <div id="player-and-timer">
+      
+      <!-- PLAYER CARD -->
+      <div id="player-card" class="card">
+        <div id="player-left">
+          <img id="player-img" src="" alt="player" />
+        </div>
+        <div id="player-right">
+          <h2 id="player-name"></h2>
+          <p id="player-role"></p>
+          <p id="player-country"></p>
+          <p id="player-set"></p>
+          <p id="player-base"></p>
+        </div>
+      </div>
+
+      <!-- ROUND TIMER WITH PROGRESS RING -->
+      <div id="round-timer-wrapper">
+        <svg id="timer-ring" width="200" height="200">
+          <circle id="timer-ring-bg" cx="100" cy="100" r="90"></circle>
+          <circle id="timer-ring-progress" cx="100" cy="100" r="90"></circle>
+        </svg>
+        <div id="round-timer" role="timer" aria-live="polite">
+          <span id="timer-value">--</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BID OVERLAY (FADE IN/OUT) -->
+    <div id="bid-overlay"></div>
+
+    <!-- CURRENT BID PANEL -->
+    <div id="current-bid-panel">
+      <div id="current-team-logo"></div>
+      <div id="current-bid-info">
+        <h2 id="current-team-label">No Bids Yet</h2>
+        <div id="current-bid-amount">₹ 0 Lakh</div>
+      </div>
+    </div>
+
+    <!-- BID GRID -->
+    <div id="bid-grid"></div>
+
+    <!-- ADMIN CONTROL PANEL -->
+    <div id="admin-panel" style="display:none;">
+
+      <div class="admin-group">
+        <h4>Timer Controls</h4>
+        <button onclick="adminStartTimer()">Start</button>
+        <button onclick="stopTimerManual()">Stop</button>
+        <button onclick="resumeTimerManual()">Resume</button>
+        <button onclick="resetTimerManual()">Reset</button>
+        <button onclick="extendTimerManual()">Extend</button>
+      </div>
+
+      <div class="admin-group">
+        <h4>Auction Controls</h4>
+        <button onclick="passPlayer()">Pass</button>
+        <button onclick="onSellClicked()">SELL</button>
+        <button onclick="goBackPlayer()">Go Back</button>
+        <button onclick="nextPlayer()">Next</button>
+        <button onclick="skipSet()">Skip Set</button>
+      </div>
+
+      <div class="admin-group">
+        <h4>History</h4>
+        <button onclick="undoAction()">Undo</button>
+        <button onclick="redoAction()">Redo</button>
+        <button onclick="undoLastSale()">Undo Last Sale</button>
+        <button onclick="restartAuction()">Restart</button>
+      </div>
+
+    </div>
+
+    <!-- ADVANCED ADMIN -->
+    <div id="admin-advanced" style="display:none;margin-top:10px;">
+      <h3>Advanced Settings</h3>
+
+      <div class="form-row-inline">
+        Timer (s)
+        <input id="timer-duration-input" type="number" min="5" max="600" />
+        <button onclick="setTimerForCurrentPlayer()">Set</button>
+
+        Bid extend (s)
+        <input id="bid-extend-input" type="number" min="0" max="120" />
+        <button onclick="setBidExtension()">Set</button>
+      </div>
+
+      <div class="form-row-inline">
+        MAX_SQUAD <input id="max-squad-input" type="number" min="11" max="40" />
+        MIN_SQUAD <input id="min-squad-input" type="number" min="11" max="40" />
+        MAX_OVERSEAS <input id="max-overseas-input" type="number" min="0" max="11" />
+        <button onclick="setConstraints()">Save</button>
+      </div>
+
+      <div class="form-row-inline">
+        Toast duration <input id="toast-duration-input" type="number" min="500" max="10000" />
+        <button onclick="setToastDuration()">Set</button>
+        <button onclick="dismissAllToasts()">Dismiss All</button>
+      </div>
+
+      <div class="form-row-inline">
+        Undo stack <input id="undo-max-input" type="number" min="5" max="200" />
+        <button onclick="setUndoMax()">Set</button>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- TEAMS TAB -->
+  <div id="teams-tab" class="tab-content" style="display:none;">
+    <h3>Team Purses</h3>
+    <div id="team-purses"></div>
+    <div style="text-align:center;margin-top:12px;">
+      <button id="export-btn" onclick="exportCSV()">Export Squads (CSV)</button>
+    </div>
+  </div>
+
+  <!-- SQUADS TAB -->
+  <div id="squads-tab" class="tab-content" style="display:none;">
+    <h3>Team Squads</h3>
+    <div id="team-squads"></div>
+  </div>
+
+  <!-- LIVE FEED -->
+  <div id="livefeed-tab" class="tab-content" style="display:none;">
+    <h3>Live Feed</h3>
+    <div id="live-feed"></div>
+  </div>
+
+</div>
+
+<!-- SELL CONFIRM MODAL -->
+<div id="sell-modal" class="modal" style="display:none;">
+  <div class="modal-content">
+    <h3>Confirm Sale</h3>
+    <p id="sell-confirm-text"></p>
+    <div class="modal-actions">
+      <button onclick="confirmSell()">Confirm</button>
+      <button onclick="closeSellModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Audio Alerts -->
+<audio id="beep-warning" src="assets/audio/warning.mp3"></audio>
+<audio id="beep-critical" src="assets/audio/critical.mp3"></audio>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>
