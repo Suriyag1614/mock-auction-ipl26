@@ -86,17 +86,18 @@ try {
 } catch (e) { bc = null; }
 
 function broadcastMessage(msg) {
-  // tag sender
+  // 🚫 only admin can broadcast
+  if (!currentUser || currentUser.role !== "admin") return;
+
   msg.senderId = INSTANCE_ID;
+
   try {
     if (bc) {
       bc.postMessage(msg);
     } else {
-      // fallback: write small JSON to localStorage key used by storage event listeners
-      localStorage.setItem('auction_broadcast', JSON.stringify(msg));
-      // remove quickly to avoid piling up
+      localStorage.setItem("auction_broadcast", JSON.stringify(msg));
       setTimeout(() => {
-        try { localStorage.removeItem('auction_broadcast'); } catch (e) {}
+        localStorage.removeItem("auction_broadcast");
       }, 50);
     }
   } catch (e) {
@@ -175,17 +176,16 @@ if (bc) {
 /* ---------------- Persistence ---------------- */
 function saveState() {
   const snapshot = {
-    squads, purse, index, currentBids, currentBid, currentTeam, secondHighest,
-    timeLeft, defaultTimer, bidExtendSeconds, bidHistory, lastSale,
-    MAX_SQUAD_SIZE, MIN_SQUAD_SIZE, MAX_OVERSEAS,
-    UNDO_MAX, TOAST_DURATION, compactMode, currentUser,
-    undoStack, redoStack, auctionPhase, acceleratedList, acceleratedCursor,
-    auctionRunning
+    squads, purse, index, currentBids, currentBid, currentTeam,
+    secondHighest, timeLeft, defaultTimer, bidExtendSeconds,
+    bidHistory, lastSale, MAX_SQUAD_SIZE, MIN_SQUAD_SIZE,
+    MAX_OVERSEAS, UNDO_MAX, TOAST_DURATION, compactMode,
+    currentUser, undoStack, redoStack, auctionPhase,
+    acceleratedList, acceleratedCursor, auctionRunning
   };
+
   try {
     localStorage.setItem("auction_state", JSON.stringify(snapshot));
-    // broadcast the state update to other windows
-    broadcastMessage({ type: 'STATE_UPDATE' });
   } catch (e) {
     console.warn("saveState failed", e);
   }
@@ -368,8 +368,6 @@ function login() {
   else if (role === "viewer" && pass === PASSWORDS.viewer) currentUser = { role: "viewer" };
   else { showToast("Incorrect password", "error"); return; }
 
-  // store who is logged in (so reloads remember the user)
-  saveState();
   document.getElementById("login-screen").style.display = "none";
   document.getElementById("app-screen").style.display = "block";
   const hdr = document.getElementById("app-header");
@@ -595,16 +593,24 @@ function renderBidButtons() {
   if (currentUser) {
     container.style.display = "grid";
     // show hint once for team manager if bidding disabled
-    if (currentUser.role === "team" && !auctionRunning) {
-      // small short toast; avoid spamming: show only if not recently shown
-      showToast("Auction stopped / not started — bidding disabled until Admin starts the timer", "warn", 2200);
+    if (
+      currentUser.role === "team" &&
+      !auctionRunning &&
+      !window._shownBidDisabledToast
+    ) {
+      window._shownBidDisabledToast = true;
+      showToast(
+        "Auction stopped — waiting for Admin to start the timer",
+        "warn",
+        2200
+      );
     }
   } else {
     container.style.display = "none";
   }
 }
 
-/* ----------------- Admin helper: reset timer & disable bidding ----------------- */
+/* ---------------- Admin helper: reset timer & disable bidding ----------------- */
 function adminActionResetTimer(message = "Timer reset to default by Admin action") {
   // called after admin performs pass/sell/goback/undo/redo/etc.
   timeLeft = defaultTimer;
@@ -847,6 +853,7 @@ function nextAcceleratedPlayer() {
 function startTimer(seconds = defaultTimer) {
   // ensure single timer
   stopTimerNoToast();
+  window._shownBidDisabledToast = false;
 
   timeLeft = Math.max(0, Math.floor(Number(seconds)));
   // sync both UI variations if present
