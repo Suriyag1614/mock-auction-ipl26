@@ -1,0 +1,49 @@
+type User @table {
+  displayName: String!
+  createdAt: Timestamp!
+  email: String
+  photoUrl: String
+}
+
+type Auction @table {
+  name: String!
+  budgetPerTeam: Int!
+  createdAt: Timestamp!
+  status: String!
+  description: String
+  creator: User
+}
+
+type Team @table {
+  name: String!
+  initialBudget: Int!
+  remainingBudget: Int!
+  createdAt: Timestamp!
+  auction: Auction
+  manager: User
+}
+
+type Player @table {
+  name: String!
+  role: String!
+  basePrice: Int!
+  createdAt: Timestamp!
+  nationality: String
+  imageUrl: String
+}
+
+type AuctionPlayer @table {
+  currentPrice: Int!
+  isSold: Boolean!
+  createdAt: Timestamp!
+  auction: Auction!
+  player: Player!
+  soldToTeam: Team
+}
+
+type Bid @table {
+  amount: Int!
+  createdAt: Timestamp!
+  auctionPlayer: AuctionPlayer!
+  team: Team!
+}

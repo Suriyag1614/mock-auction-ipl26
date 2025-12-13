@@ -1,0 +1,71 @@
+mutation CreateSeedData @transaction @auth(level: NO_ACCESS) {
+  user_insertMany(data: [
+    {
+      id: "550e8400-e29b-41d4-a716-446655440000",
+      displayName: "demouser1",
+      createdAt: "2024-04-26T00:00:00Z"
+    },
+    {
+      id: "550e8400-e29b-41d4-a716-446655440001",
+      displayName: "demouser2",
+      createdAt: "2024-04-26T00:00:00Z"
+    }
+  ])
+  player_insertMany(data: [
+    {
+      id: "650e8400-e29b-41d4-a716-446655440002",
+      name: "Demo Player 1",
+      basePrice: 50000,
+      role: "All-Rounder",
+      createdAt: "2024-04-26T00:00:00Z"
+    },
+    {
+      id: "750e8400-e29b-41d4-a716-446655440003",
+      name: "Demo Player 2",
+      basePrice: 60000,
+      role: "Batsman",
+      createdAt: "2024-04-26T00:00:00Z"
+    }
+  ])
+  auction_insertMany(data: [
+    {
+      id: "850e8400-e29b-41d4-a716-446655440004",
+      name: "Demo Auction",
+      description: "This is a demo auction",
+      status: "Active",
+      budgetPerTeam: 1000000,
+      createdAt: "2024-04-26T00:00:00Z",
+      creatorId: "550e8400-e29b-41d4-a716-446655440000"
+    }
+  ])
+  team_insertMany(data: [
+    {
+      id: "950e8400-e29b-41d4-a716-446655440005",
+      name: "Demo Team 1",
+      initialBudget: 1000000,
+      remainingBudget: 500000,
+      createdAt: "2024-04-26T00:00:00Z",
+      managerId: "550e8400-e29b-41d4-a716-446655440001",
+      auctionId: "850e8400-e29b-41d4-a716-446655440004"
+    }
+  ])
+  auctionPlayer_insertMany(data: [
+    {
+      id: "a50e8400-e29b-41d4-a716-446655440006",
+      auctionId: "850e8400-e29b-41d4-a716-446655440004",
+      playerId: "650e8400-e29b-41d4-a716-446655440002",
+      currentPrice: 50000,
+      isSold: false,
+      createdAt: "2024-04-26T00:00:00Z"
+    }
+  ])
+  bid_insertMany(data: [
+    {
+      id: "b50e8400-e29b-41d4-a716-446655440007",
+      auctionPlayerId: "a50e8400-e29b-41d4-a716-446655440006",
+      teamId: "950e8400-e29b-41d4-a716-446655440005",
+      amount: 60000,
+      createdAt: "2024-04-26T00:00:00Z"
+    }
+  ])
+}

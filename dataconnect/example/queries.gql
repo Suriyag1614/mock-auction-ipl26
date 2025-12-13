@@ -1,0 +1,69 @@
+mutation CreateAuction($name: String!, $description: String, $budgetPerTeam: Int!, $status: String!) @auth(level: USER) {
+  auction_insert(data: {
+    name: $name,
+    description: $description,
+    budgetPerTeam: $budgetPerTeam,
+    status: $status,
+    creatorId_expr: "auth.uid"
+  })
+}
+
+query ListAvailablePlayers @auth(level: PUBLIC, insecureReason: "This operation is safe to expose to the public") {
+  players {
+    id
+    name
+    basePrice
+    role
+    nationality
+    imageUrl
+  }
+}
+
+mutation BidOnPlayer($auctionPlayerId: UUID!, $amount: Int!) @auth(level: USER) {
+  bid_insert(data: {
+    auctionPlayerId: $auctionPlayerId,
+    teamId_expr: "auth.uid",
+    amount: $amount,
+    createdAt_expr: "request.time"
+  })
+}
+
+query GetAuctionDetails($id: UUID!) @auth(level: USER) {
+  auction(id: $id) {
+    id
+    name
+    description
+    budgetPerTeam
+    status
+    createdAt
+    creator {
+      id
+      displayName
+      email
+      photoUrl
+    }
+    teams_on_auction {
+      id
+      name
+      initialBudget
+      remainingBudget
+    }
+    auctionPlayers_on_auction {
+      id
+      player {
+        id
+        name
+        basePrice
+        role
+        nationality
+        imageUrl
+      }
+      currentPrice
+      isSold
+      soldToTeam {
+        id
+        name
+      }
+    }
+  }
+}
