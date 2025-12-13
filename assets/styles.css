@@ -435,7 +435,7 @@ button:hover { background: #333; }
 #toast-container {
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  top: 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;

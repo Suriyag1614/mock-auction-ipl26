@@ -60,7 +60,7 @@ let redoStack = [];
 let UNDO_MAX = 50;
 
 /* UI & misc */
-let TOAST_DURATION = 3000;
+let TOAST_DURATION = 6000;
 let compactMode = false;
 let currentUser = null;
 
@@ -918,7 +918,6 @@ function stopTimerNoToast() {
 
 function stopTimerManual() {
   stopTimerNoToast();
-  showToast("⏸ Timer stopped", "info");
   // notify team managers via toast (visible to the current browser)
   showToast("Auction stopped by Admin — bidding disabled for teams", "warn");
   renderBidButtons();
