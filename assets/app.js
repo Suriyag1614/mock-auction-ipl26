@@ -134,9 +134,12 @@ AUCTION_META_REF.on("value", snap => {
   auctionPhase = m.auctionPhase || auctionPhase;
   auctionRunning = !!m.auctionRunning;
 
-  loadPlayerUI();
-  renderBidButtons();
+  if (players.length > 0) {
+    loadPlayerUI();
+    renderBidButtons();
+  }
 });
+
 
 AUCTION_TEAMS_REF.on("value", snap => {
   const t = snap.val();
@@ -492,6 +495,7 @@ async function init() {
   loadPlayerUI();
   renderTeamInfo();
   applyCompactMode();
+  console.log("PLAYERS LOADED:", players.length);
 
   // If auctionRunning true on load we don't auto-start the timer (admin should control),
   // but we sync the UI to show bidding enabled in other tabs:
@@ -513,6 +517,16 @@ function renderPlayerImage(p) {
 }
 
 function loadPlayerUI() {
+  if (!Array.isArray(players) || players.length === 0) {
+    const pn = document.getElementById("player-name");
+    if (pn) pn.innerText = "Waiting for players…";
+    return;
+  }
+
+  if (index < 0 || index >= players.length) {
+    index = 0;
+  }
+
   const p = players[index];
   if (!p) {
     const pn = document.getElementById("player-name"); if (pn) pn.innerText = "No player";
