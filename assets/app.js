@@ -54,6 +54,7 @@ let UNDO_MAX = 50;
 let TOAST_DURATION = 6000;
 let compactMode = false;
 let currentUser = null;
+const FEED_VISIBLE_LIMIT = 200;
 
 /* ================= FIREBASE REALTIME STATE ================= */
 
@@ -162,7 +163,6 @@ const teamLogos = {
 const teamColorClass = { CSK:"team-color-CSK", MI:"team-color-MI", RCB:"team-color-RCB", KKR:"team-color-KKR", SRH:"team-color-SRH", RR:"team-color-RR", DC:"team-color-DC", PBKS:"team-color-PBKS", GT:"team-color-GT", LSG:"team-color-LSG" };
 
 /* visible feed cap */
-const FEED_VISIBLE_LIMIT = 200;
 
 /* ---------------- Persistence ---------------- */
 function saveState() {
@@ -869,7 +869,7 @@ function startTimer(seconds = defaultTimer) {
         pushActionSnapshot(`Auto-sell ${currentPlayerName()} to ${currentTeam} for ${currentBid}L`);
         showToast(`🟢 SOLD to ${currentTeam} for ${currentBid}L`, "success");
         performSell({ fromAuto: true });
-        nextPlayer();
+        return;
       } else {
         addToLiveFeed("PASSED", 0, currentPlayerName(), false);
         showToast("🟡 Player passed due to timeout", "info");
@@ -1029,7 +1029,6 @@ function addToLiveFeed(team, bid, player, sold = false) {
   });
 }
 
-
 function prependLiveEntry(e) {
   const feed = document.getElementById("live-feed");
   if (!feed) return;
@@ -1148,7 +1147,6 @@ window.setUndoMax = setUndoMax;
 window.toggleCompactMode = toggleCompactMode;
 
 /* ---------------- Init + helpers ---------------- */
-init();
 preloadLogos();
 
 // Trigger login() when user presses ENTER on the login screen
