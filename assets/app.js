@@ -54,6 +54,7 @@ let UNDO_MAX = 50;
 let TOAST_DURATION = 6000;
 let compactMode = false;
 let currentUser = null;
+const FEED_VISIBLE_LIMIT = 200;
 
 /* ================= FIREBASE REALTIME STATE ================= */
 
@@ -79,10 +80,12 @@ function saveStateFirebase() {
   });
 
   AUCTION_TIMER_REF.set({
-    timeLeft,
-    defaultTimer,
-    bidExtendSeconds
+  timeLeft,
+  defaultTimer,
+  bidExtendSeconds,
+  running: auctionRunning
   });
+
 
   AUCTION_BID_REF.set({
     currentBid,
@@ -103,7 +106,7 @@ AUCTION_TIMER_REF.on("value", snap => {
   if (!t) return;
 
   timeLeft = t.timeLeft ?? timeLeft;
-  auctionRunning = true;
+  auctionRunning = !!t.running;
 
   const tv = document.getElementById("timer-value");
   if (tv) tv.innerText = timeLeft;
@@ -145,6 +148,12 @@ AUCTION_TEAMS_REF.on("value", snap => {
   renderTeamInfo();
 });
 
+AUCTION_FEED_REF
+  .limitToLast(FEED_VISIBLE_LIMIT)
+  .on("child_added", snap => {
+    prependLiveEntry(snap.val());
+  });
+
 /* logos */
 const teamLogos = {
   CSK:"assets/img/CSKoutline.png", MI:"assets/img/MIoutline.png", RCB:"assets/img/RCBoutline.png", KKR:"assets/img/KKRoutline.png",
@@ -154,7 +163,6 @@ const teamLogos = {
 const teamColorClass = { CSK:"team-color-CSK", MI:"team-color-MI", RCB:"team-color-RCB", KKR:"team-color-KKR", SRH:"team-color-SRH", RR:"team-color-RR", DC:"team-color-DC", PBKS:"team-color-PBKS", GT:"team-color-GT", LSG:"team-color-LSG" };
 
 /* visible feed cap */
-const FEED_VISIBLE_LIMIT = 200;
 
 /* ---------------- Persistence ---------------- */
 function saveState() {
@@ -172,7 +180,6 @@ function saveState() {
   } catch (e) {
     console.warn("saveState failed", e);
   }
-  saveStateFirebase();
 }
 
 function loadState() {
@@ -250,7 +257,6 @@ function pushActionSnapshot(label = "") {
   // clear redo on new action
   redoStack = [];
   saveState();
-  saveStateFirebase();
 }
 
 function undoAction() {
@@ -333,7 +339,6 @@ function restoreSnapshot(snap) {
   // UI refresh order
   loadPlayerUI();
   renderTeamInfo();
-  renderLiveFeed();
 }
 
 /* ----------------- Login / permissions ----------------- */
@@ -363,7 +368,6 @@ function login() {
   showTab("auction");
   renderTeamInfo();
   loadPlayerUI();
-  renderLiveFeed();
 }
 
 function logout() {
@@ -447,7 +451,6 @@ function showTab(tab) {
   const el = document.getElementById(tab + "-tab");
   if (el) el.style.display = "block";
   if (tab === "teams" || tab === "squads") renderTeamInfo();
-  if (tab === "livefeed") renderLiveFeed();
 }
 
 /* ---------------- Preload logos ---------------- */
@@ -488,7 +491,6 @@ async function init() {
   setupRolePermissions();
   loadPlayerUI();
   renderTeamInfo();
-  renderLiveFeed();
   applyCompactMode();
 
   // If auctionRunning true on load we don't auto-start the timer (admin should control),
@@ -867,7 +869,7 @@ function startTimer(seconds = defaultTimer) {
         pushActionSnapshot(`Auto-sell ${currentPlayerName()} to ${currentTeam} for ${currentBid}L`);
         showToast(`🟢 SOLD to ${currentTeam} for ${currentBid}L`, "success");
         performSell({ fromAuto: true });
-        nextPlayer();
+        return;
       } else {
         addToLiveFeed("PASSED", 0, currentPlayerName(), false);
         showToast("🟡 Player passed due to timeout", "info");
@@ -1018,17 +1020,13 @@ function renderTeamInfo( ) {
 
 /* ---------------- Live feed (newest-first) ---------------- */
 function addToLiveFeed(team, bid, player, sold = false) {
-  const entry = {
+  AUCTION_FEED_REF.push({
     team,
     bid,
     player,
     sold,
     time: Date.now()
-  };
-  AUCTION_FEED_REF.push(entry);
-  AUCTION_FEED_REF.limitToLast(50).on("child_added", snap => {
-  prependLiveEntry(snap.val());
-});
+  });
 }
 
 function prependLiveEntry(e) {
@@ -1044,21 +1042,6 @@ function prependLiveEntry(e) {
   if (feed.firstChild) feed.insertBefore(div, feed.firstChild); else feed.appendChild(div);
   // trim visible DOM
   while (feed.childNodes.length > FEED_VISIBLE_LIMIT) feed.removeChild(feed.lastChild);
-}
-
-function renderLiveFeed() {
-  const feed = document.getElementById("live-feed"); if (!feed) return;
-  feed.innerHTML = "";
-  const slice = bidHistory.slice(-FEED_VISIBLE_LIMIT).reverse();
-  slice.forEach(e => {
-    const div = document.createElement("div"); div.className = "live-entry";
-    let html = "";
-    if (e.team === "PASSED") html = `<div class="icon">🟡</div><div><b>PASSED</b> ${e.player} <span style="color:#999">(${e.time})</span></div>`;
-    else if (e.team === "SKIPPED") html = `<div class="icon">🔵</div><div><b>SKIPPED</b> ${e.player} <span style="color:#999">(${e.time})</span></div>`;
-    else if (e.sold) html = `<div class="icon">🟢</div><div><b>SOLD</b> ${e.player} → ${e.team} for ${e.bid}L <span style="color:#999">(${e.time})</span></div>`;
-    else html = `<div class="icon">🔥</div><div><b>BID</b> ${e.team} ${e.bid}L on ${e.player} <span style="color:#999">(${e.time})</span></div>`;
-    div.innerHTML = html; feed.appendChild(div);
-  });
 }
 
 /* ---------------- CSV export ---------------- */
