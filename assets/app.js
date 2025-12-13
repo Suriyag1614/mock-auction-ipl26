@@ -58,71 +58,100 @@ let currentUser = null;
 /* ================= FIREBASE REALTIME STATE ================= */
 
 // assumes firebase already initialized elsewhere
-const AUCTION_REF = firebase.database().ref("auction_state");
+const DB = firebase.database();
+
+const AUCTION_META_REF   = DB.ref("auction/meta");      // index, phase
+const AUCTION_TIMER_REF  = DB.ref("auction/timer");    // timeLeft, running
+const AUCTION_BID_REF    = DB.ref("auction/bid");      // currentBid, currentTeam
+const AUCTION_TEAMS_REF  = DB.ref("auction/teams");    // squads, purse
+const AUCTION_FEED_REF   = DB.ref("auction/feed");     // live feed
 
 /* ADMIN: save authoritative state */
 function saveStateFirebase() {
   if (!currentUser || currentUser.role !== "admin") return;
 
-  AUCTION_REF.set({
-    squads,
-    purse,
+  AUCTION_META_REF.update({
     index,
-    currentBids,
-    currentBid,
-    currentTeam,
-    secondHighest,
-    timeLeft,
-    defaultTimer,
-    bidExtendSeconds,
-    bidHistory,
-    lastSale,
-    MAX_SQUAD_SIZE,
-    MIN_SQUAD_SIZE,
-    MAX_OVERSEAS,
     auctionPhase,
-    acceleratedList,
     acceleratedCursor,
     auctionRunning,
     updatedAt: Date.now()
   });
+
+  AUCTION_TIMER_REF.set({
+  timeLeft,
+  defaultTimer,
+  bidExtendSeconds,
+  running: auctionRunning
+  });
+
+
+  AUCTION_BID_REF.set({
+    currentBid,
+    currentTeam,
+    secondHighest,
+    currentBids
+  });
+
+  AUCTION_TEAMS_REF.set({
+    squads,
+    purse
+  });
 }
 
 /* ALL USERS: listen to realtime updates */
-AUCTION_REF.on("value", (snap) => {
-  const s = snap.val();
-  if (!s) return;
+AUCTION_TIMER_REF.on("value", snap => {
+  const t = snap.val();
+  if (!t) return;
 
-  squads = s.squads || squads;
-  purse = s.purse || purse;
-  index = s.index ?? index;
-  currentBids = s.currentBids || [];
-  currentBid = s.currentBid || 0;
-  currentTeam = s.currentTeam || null;
-  secondHighest = s.secondHighest || 0;
-  timeLeft = s.timeLeft ?? timeLeft;
-  defaultTimer = s.defaultTimer || defaultTimer;
-  bidExtendSeconds = s.bidExtendSeconds || bidExtendSeconds;
-  bidHistory = s.bidHistory || bidHistory;
-  lastSale = s.lastSale || lastSale;
-  MAX_SQUAD_SIZE = s.MAX_SQUAD_SIZE || MAX_SQUAD_SIZE;
-  MIN_SQUAD_SIZE = s.MIN_SQUAD_SIZE || MIN_SQUAD_SIZE;
-  MAX_OVERSEAS = s.MAX_OVERSEAS || MAX_OVERSEAS;
-  auctionPhase = s.auctionPhase || auctionPhase;
-  acceleratedList = s.acceleratedList || acceleratedList;
-  acceleratedCursor = s.acceleratedCursor || acceleratedCursor;
-  auctionRunning = !!s.auctionRunning;
+  timeLeft = t.timeLeft ?? timeLeft;
+  auctionRunning = !!t.running;
 
-  loadPlayerUI();
-  renderBidButtons();
-  renderTeamInfo();
-  renderLiveFeed();
-  updateUI();
-
-  // sync timer UI only (no new intervals on non-admin)
   const tv = document.getElementById("timer-value");
   if (tv) tv.innerText = timeLeft;
 });
+
+AUCTION_BID_REF.on("value", snap => {
+  const b = snap.val();
+  if (!b) return;
+
+  currentBid = b.currentBid || 0;
+  currentTeam = b.currentTeam || null;
+  secondHighest = b.secondHighest || 0;
+  currentBids = b.currentBids || [];
+
+  updateUI();
+  highlightHighestTeam();
+  renderBidButtons(); // VERY important for responsiveness
+});
+
+AUCTION_META_REF.on("value", snap => {
+  const m = snap.val();
+  if (!m) return;
+
+  index = m.index ?? index;
+  auctionPhase = m.auctionPhase || auctionPhase;
+  auctionRunning = !!m.auctionRunning;
+
+  loadPlayerUI();
+  renderBidButtons();
+});
+
+AUCTION_TEAMS_REF.on("value", snap => {
+  const t = snap.val();
+  if (!t) return;
+
+  squads = t.squads || squads;
+  purse = t.purse || purse;
+
+  renderTeamInfo();
+});
+
+AUCTION_FEED_REF
+  .limitToLast(FEED_VISIBLE_LIMIT)
+  .on("child_added", snap => {
+    prependLiveEntry(snap.val());
+  });
 
 /* logos */
 const teamLogos = {
@@ -151,7 +180,6 @@ function saveState() {
   } catch (e) {
     console.warn("saveState failed", e);
   }
-  saveStateFirebase();
 }
 
 function loadState() {
@@ -229,7 +257,6 @@ function pushActionSnapshot(label = "") {
   // clear redo on new action
   redoStack = [];
   saveState();
-  saveStateFirebase();
 }
 
 function undoAction() {
@@ -312,7 +339,6 @@ function restoreSnapshot(snap) {
   // UI refresh order
   loadPlayerUI();
   renderTeamInfo();
-  renderLiveFeed();
 }
 
 /* ----------------- Login / permissions ----------------- */
@@ -342,7 +368,6 @@ function login() {
   showTab("auction");
   renderTeamInfo();
   loadPlayerUI();
-  renderLiveFeed();
 }
 
 function logout() {
@@ -426,7 +451,6 @@ function showTab(tab) {
   const el = document.getElementById(tab + "-tab");
   if (el) el.style.display = "block";
   if (tab === "teams" || tab === "squads") renderTeamInfo();
-  if (tab === "livefeed") renderLiveFeed();
 }
 
 /* ---------------- Preload logos ---------------- */
@@ -467,7 +491,6 @@ async function init() {
   setupRolePermissions();
   loadPlayerUI();
   renderTeamInfo();
-  renderLiveFeed();
   applyCompactMode();
 
   // If auctionRunning true on load we don't auto-start the timer (admin should control),
@@ -853,7 +876,6 @@ function startTimer(seconds = defaultTimer) {
         pushActionSnapshot(`Pass ${currentPlayerName()}`);
         nextPlayer();
       }
-      saveState();
       return;
     }
   }, 1000);
@@ -998,12 +1020,15 @@ function renderTeamInfo( ) {
 
 /* ---------------- Live feed (newest-first) ---------------- */
 function addToLiveFeed(team, bid, player, sold = false) {
-  const entry = { team, bid, player, sold, time: new Date().toLocaleTimeString() };
-  bidHistory.push(entry);
-  if (bidHistory.length > 2000) bidHistory = bidHistory.slice(-2000);
-  prependLiveEntry(entry);
-  saveState();
+  AUCTION_FEED_REF.push({
+    team,
+    bid,
+    player,
+    sold,
+    time: Date.now()
+  });
 }
+
 
 function prependLiveEntry(e) {
   const feed = document.getElementById("live-feed");
@@ -1018,21 +1043,6 @@ function prependLiveEntry(e) {
   if (feed.firstChild) feed.insertBefore(div, feed.firstChild); else feed.appendChild(div);
   // trim visible DOM
   while (feed.childNodes.length > FEED_VISIBLE_LIMIT) feed.removeChild(feed.lastChild);
-}
-
-function renderLiveFeed() {
-  const feed = document.getElementById("live-feed"); if (!feed) return;
-  feed.innerHTML = "";
-  const slice = bidHistory.slice(-FEED_VISIBLE_LIMIT).reverse();
-  slice.forEach(e => {
-    const div = document.createElement("div"); div.className = "live-entry";
-    let html = "";
-    if (e.team === "PASSED") html = `<div class="icon">🟡</div><div><b>PASSED</b> ${e.player} <span style="color:#999">(${e.time})</span></div>`;
-    else if (e.team === "SKIPPED") html = `<div class="icon">🔵</div><div><b>SKIPPED</b> ${e.player} <span style="color:#999">(${e.time})</span></div>`;
-    else if (e.sold) html = `<div class="icon">🟢</div><div><b>SOLD</b> ${e.player} → ${e.team} for ${e.bid}L <span style="color:#999">(${e.time})</span></div>`;
-    else html = `<div class="icon">🔥</div><div><b>BID</b> ${e.team} ${e.bid}L on ${e.player} <span style="color:#999">(${e.time})</span></div>`;
-    div.innerHTML = html; feed.appendChild(div);
-  });
 }
 
 /* ---------------- CSV export ---------------- */
