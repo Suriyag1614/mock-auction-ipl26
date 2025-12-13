@@ -1,12 +1,3 @@
-/* ------------------------------------------------------------------------
-  Mock IPL Auction — v4 JS (fully patched)
-  - BroadcastChannel + storage fallback for real-time multi-window sync
-  - Persist auctionRunning and advanced admin inputs
-  - Disable team bid buttons when auction is stopped/not-started
-  - Admin actions auto-reset the timer and disable bidding
-  - Restores admin advanced inputs on reload/login
-  ------------------------------------------------------------------------ */
-
 /* ---------------- CONFIG ---------------- */
 const PASSWORDS = {
   admin: "admin123",
@@ -64,6 +55,75 @@ let TOAST_DURATION = 6000;
 let compactMode = false;
 let currentUser = null;
 
+/* ================= FIREBASE REALTIME STATE ================= */
+
+// assumes firebase already initialized elsewhere
+const AUCTION_REF = firebase.database().ref("auction_state");
+
+/* ADMIN: save authoritative state */
+function saveStateFirebase() {
+  if (!currentUser || currentUser.role !== "admin") return;
+
+  AUCTION_REF.set({
+    squads,
+    purse,
+    index,
+    currentBids,
+    currentBid,
+    currentTeam,
+    secondHighest,
+    timeLeft,
+    defaultTimer,
+    bidExtendSeconds,
+    bidHistory,
+    lastSale,
+    MAX_SQUAD_SIZE,
+    MIN_SQUAD_SIZE,
+    MAX_OVERSEAS,
+    auctionPhase,
+    acceleratedList,
+    acceleratedCursor,
+    auctionRunning,
+    updatedAt: Date.now()
+  });
+}
+
+/* ALL USERS: listen to realtime updates */
+AUCTION_REF.on("value", (snap) => {
+  const s = snap.val();
+  if (!s) return;
+
+  squads = s.squads || squads;
+  purse = s.purse || purse;
+  index = s.index ?? index;
+  currentBids = s.currentBids || [];
+  currentBid = s.currentBid || 0;
+  currentTeam = s.currentTeam || null;
+  secondHighest = s.secondHighest || 0;
+  timeLeft = s.timeLeft ?? timeLeft;
+  defaultTimer = s.defaultTimer || defaultTimer;
+  bidExtendSeconds = s.bidExtendSeconds || bidExtendSeconds;
+  bidHistory = s.bidHistory || bidHistory;
+  lastSale = s.lastSale || lastSale;
+  MAX_SQUAD_SIZE = s.MAX_SQUAD_SIZE || MAX_SQUAD_SIZE;
+  MIN_SQUAD_SIZE = s.MIN_SQUAD_SIZE || MIN_SQUAD_SIZE;
+  MAX_OVERSEAS = s.MAX_OVERSEAS || MAX_OVERSEAS;
+  auctionPhase = s.auctionPhase || auctionPhase;
+  acceleratedList = s.acceleratedList || acceleratedList;
+  acceleratedCursor = s.acceleratedCursor || acceleratedCursor;
+  auctionRunning = !!s.auctionRunning;
+
+  loadPlayerUI();
+  renderBidButtons();
+  renderTeamInfo();
+  renderLiveFeed();
+  updateUI();
+
+  // sync timer UI only (no new intervals on non-admin)
+  const tv = document.getElementById("timer-value");
+  if (tv) tv.innerText = timeLeft;
+});
+
 /* logos */
 const teamLogos = {
   CSK:"assets/img/CSKoutline.png", MI:"assets/img/MIoutline.png", RCB:"assets/img/RCBoutline.png", KKR:"assets/img/KKRoutline.png",
@@ -74,104 +134,6 @@ const teamColorClass = { CSK:"team-color-CSK", MI:"team-color-MI", RCB:"team-col
 
 /* visible feed cap */
 const FEED_VISIBLE_LIMIT = 200;
-
-/* ---------------- Real-time sync setup ---------------- */
-// instance id to avoid processing messages we sent ourselves
-const INSTANCE_ID = Math.random().toString(36).slice(2);
-
-// prefer BroadcastChannel; fallback to storage events
-let bc = null;
-try {
-  if ('BroadcastChannel' in window) bc = new BroadcastChannel('auction_sync');
-} catch (e) { bc = null; }
-
-function broadcastMessage(msg) {
-  // 🚫 only admin can broadcast
-  if (!currentUser || currentUser.role !== "admin") return;
-
-  msg.senderId = INSTANCE_ID;
-
-  try {
-    if (bc) {
-      bc.postMessage(msg);
-    } else {
-      localStorage.setItem("auction_broadcast", JSON.stringify(msg));
-      setTimeout(() => {
-        localStorage.removeItem("auction_broadcast");
-      }, 50);
-    }
-  } catch (e) {
-    console.warn("broadcastMessage failed", e);
-  }
-}
-
-// receive incoming messages
-function handleIncomingMessage(msg) {
-  if (!msg || msg.senderId === INSTANCE_ID) return; // ignore our own
-  const t = msg.type;
-  try {
-    if (t === 'STATE_UPDATE') {
-      // load latest state from storage and refresh UI
-      loadState();
-      // update UI to reflect new state
-      loadPlayerUI();
-      renderBidButtons();
-      renderTeamInfo();
-      renderLiveFeed();
-      updateUI();
-      // if auctionRunning true on remote, ensure local timer reflects it
-      if (auctionRunning && (!auctionTimer)) {
-        // if timeLeft > 0 resume interval but don't double-broadcast
-        startTimer(timeLeft || defaultTimer);
-      } else if (!auctionRunning && auctionTimer) {
-        stopTimerNoToast();
-      }
-    } else if (t === 'TIMER_START') {
-      if (!auctionTimer) startTimer(msg.seconds || defaultTimer);
-    } else if (t === 'TIMER_STOP') {
-      stopTimerNoToast();
-    } else if (t === 'TIMER_RESET') {
-      adminActionResetTimer(msg.message || "Timer reset by admin (remote)");
-    } else if (t === 'ACTION') {
-      // generic action instructions: refresh state
-      loadState();
-      loadPlayerUI();
-      renderBidButtons();
-      renderTeamInfo();
-      renderLiveFeed();
-      updateUI();
-    }
-  } catch (e) {
-    console.warn("handleIncomingMessage error", e);
-  }
-}
-
-if (bc) {
-  bc.onmessage = (ev) => handleIncomingMessage(ev.data);
-} else {
-  // storage fallback: listen for auction_broadcast writes
-  window.addEventListener('storage', (ev) => {
-    if (ev.key === 'auction_broadcast' && ev.newValue) {
-      try {
-        const msg = JSON.parse(ev.newValue);
-        handleIncomingMessage(msg);
-      } catch (e) {}
-    }
-    // also respond to full state updates stored as auction_state
-    if (ev.key === 'auction_state' && ev.newValue) {
-      try {
-        const parsed = JSON.parse(ev.newValue);
-        // don't blindly assign; update our copy and UI
-        loadState();
-        loadPlayerUI();
-        renderBidButtons();
-        renderTeamInfo();
-        renderLiveFeed();
-        updateUI();
-      } catch (e) {}
-    }
-  });
-}
 
 /* ---------------- Persistence ---------------- */
 function saveState() {
@@ -189,6 +151,7 @@ function saveState() {
   } catch (e) {
     console.warn("saveState failed", e);
   }
+  saveStateFirebase();
 }
 
 function loadState() {
@@ -266,6 +229,7 @@ function pushActionSnapshot(label = "") {
   // clear redo on new action
   redoStack = [];
   saveState();
+  saveStateFirebase();
 }
 
 function undoAction() {
@@ -288,8 +252,8 @@ function undoAction() {
   showToast(`Undone: ${snap.label || "action"}`, "info");
   // reset timer and disable bidding after undo as requested
   adminActionResetTimer("Undo performed — timer reset");
-  broadcastMessage({ type: 'ACTION' });
   saveState();
+  saveStateFirebase();
 }
 
 function redoAction() {
@@ -311,8 +275,8 @@ function redoAction() {
   showToast("Redo applied", "info");
   // reset timer and disable bidding after redo as requested
   adminActionResetTimer("Redo performed — timer reset");
-  broadcastMessage({ type: 'ACTION' });
   saveState();
+  saveStateFirebase();
 }
 
 function restoreSnapshot(snap) {
@@ -387,7 +351,6 @@ function logout() {
     stopTimerNoToast();
     auctionRunning = false;
     saveState();
-    broadcastMessage({ type: 'TIMER_STOP' });
   }
 
   currentUser = null;
@@ -624,7 +587,7 @@ function adminActionResetTimer(message = "Timer reset to default by Admin action
   renderBidButtons();
   showToast(message, "info");
   saveState();
-  broadcastMessage({ type: 'TIMER_STOP' });
+  saveStateFirebase();
 }
 
 /* ---------------- Place bid (extend timer) ---------------- */
@@ -676,8 +639,7 @@ function placeBid(team) {
   updateUI();
   highlightHighestTeam();
   saveState();
-  // broadcast the new state
-  broadcastMessage({ type: 'ACTION' });
+  saveStateFirebase();
 }
 
 /* ---------------- compute highs ---------------- */
@@ -777,13 +739,13 @@ function performSell(options = {}) {
   stopTimerNoToast();
 
   saveState();
+  saveStateFirebase();
   renderTeamInfo();
   renderBidButtons();
   updateUI();
 
   // after a sale admin likely wants to reset timer so bidding is disabled until they start again
   adminActionResetTimer("Sold — timer reset. Admin must start next auction.");
-  broadcastMessage({ type: 'ACTION' });
 }
 
 /* ---------------- Undo last sale ---------------- */
@@ -801,10 +763,10 @@ function undoLastSale() {
 
   lastSale = null;
   saveState();
+  saveStateFirebase();
   renderTeamInfo();
   showToast("Last sale undone", "info");
   adminActionResetTimer("Undo last sale — timer reset");
-  broadcastMessage({ type: 'ACTION' });
 }
 
 /* ---------- Accelerated-phase support ---------- */
@@ -816,7 +778,6 @@ function addPlayerToAccelerated(indexToAdd) {
   if (!acceleratedList.includes(indexToAdd)) acceleratedList.push(indexToAdd);
   showToast(`Added ${players[indexToAdd].first_name} ${players[indexToAdd].last_name} to accelerated list`, "info");
   saveState();
-  broadcastMessage({ type: 'ACTION' });
 }
 
 function enterAcceleratedPhase() {
@@ -829,7 +790,6 @@ function enterAcceleratedPhase() {
   loadPlayerUI();
   showToast("Entered Accelerated Phase", "info");
   saveState();
-  broadcastMessage({ type: 'ACTION' });
 }
 
 function nextAcceleratedPlayer() {
@@ -839,18 +799,17 @@ function nextAcceleratedPlayer() {
     auctionPhase = "main";
     acceleratedList = [];
     saveState();
-    broadcastMessage({ type: 'ACTION' });
     return;
   }
   index = acceleratedList[acceleratedCursor];
   currentBids = []; currentBid = 0; currentTeam = null; secondHighest = 0;
   loadPlayerUI();
   saveState();
-  broadcastMessage({ type: 'ACTION' });
 }
 
 /* ---------------- Timer Engine ---------------- */
 function startTimer(seconds = defaultTimer) {
+  if (!currentUser || currentUser.role !== "admin") return;
   // ensure single timer
   stopTimerNoToast();
   window._shownBidDisabledToast = false;
@@ -895,7 +854,6 @@ function startTimer(seconds = defaultTimer) {
         nextPlayer();
       }
       saveState();
-      broadcastMessage({ type: 'ACTION' });
       return;
     }
   }, 1000);
@@ -904,16 +862,14 @@ function startTimer(seconds = defaultTimer) {
   // notify teams that timer is running
   showToast("Timer started — bidding enabled", "success");
   renderBidButtons(); // enable/disable accordingly
-  saveState();
-  broadcastMessage({ type: 'TIMER_START', seconds: seconds || defaultTimer });
+saveStateFirebase();
 }
 
 function stopTimerNoToast() {
   if (auctionTimer) { clearInterval(auctionTimer); auctionTimer = null; }
   auctionRunning = false;
-  saveState();
+  saveStateFirebase();
   renderBidButtons();
-  broadcastMessage({ type: 'TIMER_STOP' });
 }
 
 function stopTimerManual() {
@@ -927,14 +883,12 @@ function resumeTimerManual() {
   if (timeLeft && timeLeft > 0) startTimer(timeLeft);
   else startTimer(defaultTimer);
   showToast("▶ Timer resumed", "info");
-  broadcastMessage({ type: 'TIMER_START', seconds: timeLeft || defaultTimer });
 }
 
 function resetTimerManual() {
   timeLeft = defaultTimer;
   startTimer(defaultTimer);
   showToast(`⟲ Timer reset to ${defaultTimer}s`, "info");
-  broadcastMessage({ type: 'TIMER_RESET', message: `Timer reset to ${defaultTimer}s` });
 }
 
 function extendTimerManual() {
@@ -943,7 +897,6 @@ function extendTimerManual() {
   const rtE = document.getElementById("timer-value"); if (rtE) rtE.innerText = timeLeft;
   showToast(`+${bidExtendSeconds}s added`, "info");
   saveState();
-  broadcastMessage({ type: 'ACTION' });
 }
 
 function adminStartTimer() {
@@ -966,8 +919,8 @@ function passPlayer() {
   currentBids = []; currentBid = 0; currentTeam = null; secondHighest = 0;
   addToLiveFeed("PASSED", 0, pname, false);
   saveState();
+  saveStateFirebase();
   adminActionResetTimer("Pass performed — timer reset. Admin must start next player.");
-  broadcastMessage({ type: 'ACTION' });
   nextPlayer();
 }
 
@@ -979,8 +932,8 @@ function goBackPlayer() {
     currentBids = []; currentBid = 0; currentTeam = null; secondHighest = 0;
     loadPlayerUI();
     saveState();
+    saveStateFirebase();
     adminActionResetTimer("Went back — timer reset. Admin must start.");
-    broadcastMessage({ type: 'ACTION' });
   } else showToast("Already at first player", "warn");
 }
 
@@ -991,14 +944,14 @@ function nextPlayer() {
     stopTimerNoToast();
     showToast("Auction complete", "success");
     saveState();
-    broadcastMessage({ type: 'ACTION' });
+    saveStateFirebase();
     return;
   }
   currentBids = []; currentBid = 0; currentTeam = null; secondHighest = 0;
   loadPlayerUI();
   saveState();
+  saveStateFirebase();  
   adminActionResetTimer("Moved to next player — timer reset");
-  broadcastMessage({ type: 'ACTION' });
 }
 
 function skipSet() {
@@ -1016,13 +969,13 @@ function skipSet() {
   currentBids = []; currentBid = 0; currentTeam = null; secondHighest = 0;
   loadPlayerUI();
   saveState();
+  saveStateFirebase();
   adminActionResetTimer(`Skipped set ${currentSet} — timer reset`);
-  broadcastMessage({ type: 'ACTION' });
   showToast(`Skipped set ${currentSet}`, "info");
 }
 
 /* ---------------- Team / squads render ---------------- */
-function renderTeamInfo() {
+function renderTeamInfo( ) {
   const purseDiv = document.getElementById("team-purses"); const squadsDiv = document.getElementById("team-squads");
   if (purseDiv) purseDiv.innerHTML = ""; if (squadsDiv) squadsDiv.innerHTML = "";
   Object.keys(purse).forEach(team => {
@@ -1102,32 +1055,35 @@ function setConstraints() {
   if (isNaN(maxS) || isNaN(minS) || isNaN(maxO)) { showToast("Enter valid numbers", "warn"); return; }
   if (minS > maxS) { showToast("MIN cannot be > MAX", "warn"); return; }
   MAX_SQUAD_SIZE = maxS; MIN_SQUAD_SIZE = minS; MAX_OVERSEAS = maxO;
-  saveState(); showToast("Constraints saved", "success");
-  broadcastMessage({ type: 'ACTION' });
+  saveState(); 
+  saveStateFirebase();
+  showToast("Constraints saved", "success");
 }
 
 function setTimerForCurrentPlayer() {
   if (!currentUser || currentUser.role !== "admin") { showToast("Admin only", "warn"); return; }
   const val = Number(document.getElementById("timer-duration-input").value);
   if (!val || val < 5) { showToast("Enter valid timer (>=5s)", "warn"); return; }
-  defaultTimer = val; startTimer(defaultTimer); saveState(); showToast(`Timer set to ${defaultTimer}s`, "info");
-  broadcastMessage({ type: 'TIMER_START', seconds: defaultTimer });
+  defaultTimer = val; startTimer(defaultTimer); saveState(); 
+  saveStateFirebase();
+  showToast(`Timer set to ${defaultTimer}s`, "info");
 }
 
 function setBidExtension() {
   if (!currentUser || currentUser.role !== "admin") { showToast("Admin only", "warn"); return; }
   const val = Number(document.getElementById("bid-extend-input").value);
   if (isNaN(val) || val < 0) { showToast("Invalid extend seconds", "warn"); return; }
-  bidExtendSeconds = val; saveState(); showToast(`Bid extend set to ${bidExtendSeconds}s`, "info");
-  broadcastMessage({ type: 'ACTION' });
+  bidExtendSeconds = val; saveState(); 
+  saveStateFirebase();
+  showToast(`Bid extend set to ${bidExtendSeconds}s`, "info");
 }
 
 function setToastDuration() {
   if (!currentUser || currentUser.role !== "admin") { showToast("Admin only", "warn"); return; }
   const val = Number(document.getElementById("toast-duration-input").value);
   if (isNaN(val) || val < 500) { showToast("Invalid duration", "warn"); return; }
-  TOAST_DURATION = val; saveState(); showToast("Toast duration updated", "info");
-  broadcastMessage({ type: 'ACTION' });
+  TOAST_DURATION = val; saveState(); saveStateFirebase();
+  showToast("Toast duration updated", "info");
 }
 
 function setUndoMax() {
@@ -1135,12 +1091,12 @@ function setUndoMax() {
   const val = Number(document.getElementById("undo-max-input").value);
   if (isNaN(val) || val < 5) { showToast("Invalid undo max", "warn"); return; }
   UNDO_MAX = Math.min(200, val);
-  saveState(); showToast(`Undo max set to ${UNDO_MAX}`, "info");
-  broadcastMessage({ type: 'ACTION' });
+  saveState(); saveStateFirebase();
+  showToast(`Undo max set to ${UNDO_MAX}`, "info");
 }
 
 /* ---------------- Compact mode ---------------- */
-function toggleCompactMode() { compactMode = !compactMode; applyCompactMode(); saveState(); broadcastMessage({ type: 'ACTION' }); }
+function toggleCompactMode() { compactMode = !compactMode; applyCompactMode(); saveState(); }
 function applyCompactMode() { if (compactMode) document.documentElement.classList.add("compact"); else document.documentElement.classList.remove("compact"); }
 
 /* ---------------- Restart ---------------- */
@@ -1148,7 +1104,6 @@ function restartAuction() {
   if (!currentUser || currentUser.role !== "admin") { showToast("Admin only", "warn"); return; }
   if (!confirm("Restart auction and CLEAR saved data? This will reset purses, squads and progress.")) return;
   localStorage.removeItem("auction_state");
-  broadcastMessage({ type: 'ACTION' });
   location.reload();
 }
 
